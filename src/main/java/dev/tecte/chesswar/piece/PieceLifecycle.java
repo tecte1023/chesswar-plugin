@@ -16,17 +16,6 @@ import java.util.UUID;
 
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PieceLifecycle {
-    private static final PieceType[] BACK_RANK_PIECES = {
-            PieceType.ROOK,
-            PieceType.KNIGHT,
-            PieceType.BISHOP,
-            PieceType.QUEEN,
-            PieceType.KING,
-            PieceType.BISHOP,
-            PieceType.KNIGHT,
-            PieceType.ROOK
-    };
-
     private final SimulationEventBus eventBus;
     private final Map<GridPoint, Entity> piecesByGridPos = new HashMap<>();
     private int nextId = 1;
@@ -35,6 +24,32 @@ public final class PieceLifecycle {
         var lifecycle = new PieceLifecycle(eventBus);
         eventBus.subscribe(GameStopEvent.class, lifecycle::onGameStop);
         return lifecycle;
+    }
+
+    public PieceSetupResult setupPieces() {
+        if (!piecesByGridPos.isEmpty()) {
+            return PieceSetupResult.ALREADY_INITIALIZED;
+        }
+
+        List<Entity> createdPieces = new ArrayList<>(32);
+
+        for (int x = 0; x < PieceFormation.BACK_RANK_SIZE; x++) {
+            PieceType backRankType = PieceFormation.backRankAt(x);
+            createdPieces.add(createPiece(new GridPoint(x, Team.WHITE.backRank()), Team.WHITE, backRankType));
+            createdPieces.add(createPiece(new GridPoint(x, Team.WHITE.pawnRank()), Team.WHITE, PieceType.PAWN));
+            createdPieces.add(createPiece(new GridPoint(x, Team.BLACK.backRank()), Team.BLACK, backRankType));
+            createdPieces.add(createPiece(new GridPoint(x, Team.BLACK.pawnRank()), Team.BLACK, PieceType.PAWN));
+        }
+
+        eventBus.publish(new PiecesSpawnEvent(createdPieces));
+
+        return PieceSetupResult.SUCCESS;
+    }
+
+    public void clear() {
+        piecesByGridPos.clear();
+        nextId = 1;
+        eventBus.publish(new PieceClearEvent());
     }
 
     public SpawnResult spawn(final GridPoint gridPos, final Team team, final PieceType type) {
@@ -46,25 +61,6 @@ public final class PieceLifecycle {
         eventBus.publish(new PieceSpawnEvent(piece));
 
         return SpawnResult.SUCCESS;
-    }
-
-    public PieceSetupResult setupPieces() {
-        if (!piecesByGridPos.isEmpty()) {
-            return PieceSetupResult.ALREADY_INITIALIZED;
-        }
-
-        List<Entity> createdPieces = new ArrayList<>(32);
-
-        for (int x = 0; x < 8; x++) {
-            createdPieces.add(createPiece(new GridPoint(x, Team.WHITE.backRank()), Team.WHITE, BACK_RANK_PIECES[x]));
-            createdPieces.add(createPiece(new GridPoint(x, Team.WHITE.pawnRank()), Team.WHITE, PieceType.PAWN));
-            createdPieces.add(createPiece(new GridPoint(x, Team.BLACK.backRank()), Team.BLACK, BACK_RANK_PIECES[x]));
-            createdPieces.add(createPiece(new GridPoint(x, Team.BLACK.pawnRank()), Team.BLACK, PieceType.PAWN));
-        }
-
-        eventBus.publish(new PiecesSpawnEvent(createdPieces));
-
-        return PieceSetupResult.SUCCESS;
     }
 
     public BindResult bindPlayer(final GridPoint gridPos, final UUID playerId) {
@@ -85,12 +81,6 @@ public final class PieceLifecycle {
         eventBus.publish(new PieceBindEvent(piece));
 
         return BindResult.SUCCESS;
-    }
-
-    public void clear() {
-        piecesByGridPos.clear();
-        nextId = 1;
-        eventBus.publish(new PieceClearEvent());
     }
 
     public MoveResult move(final Entity piece, final GridPoint targetGridPos) {

@@ -12,6 +12,7 @@ import dev.tecte.chesswar.game.TeamRegistry;
 import dev.tecte.chesswar.piece.PieceLifecycle;
 import dev.tecte.chesswar.piece.bukkit.PieceCommand;
 import dev.tecte.chesswar.piece.bukkit.PieceListener;
+import dev.tecte.chesswar.piece.bukkit.PieceMobSpawner;
 import dev.tecte.chesswar.piece.bukkit.PieceView;
 import dev.tecte.chesswar.piece.bukkit.PlayerSessionListener;
 import dev.tecte.chesswar.piece.bukkit.TurnBorderView;
@@ -29,7 +30,8 @@ public final class ChessWar extends JavaPlugin {
         var pieceLifecycle = PieceLifecycle.create(eventBus);
         var gameLifecycle = GameLifecycle.create(eventBus);
         var teamRegistry = new TeamRegistry();
-        pieceView = PieceView.create(board, eventBus);
+        var pieceMobSpawner = new PieceMobSpawner();
+        pieceView = PieceView.create(board, pieceMobSpawner, eventBus);
         turnBorderView = TurnBorderView.create(board, eventBus);
         GameView.create(gameLifecycle, eventBus);
 
@@ -60,4 +62,3 @@ public final class ChessWar extends JavaPlugin {
         }
     }
 }
-

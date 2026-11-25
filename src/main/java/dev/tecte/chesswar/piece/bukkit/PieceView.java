@@ -14,15 +14,9 @@ import dev.tecte.chesswar.piece.PieceComponent;
 import dev.tecte.chesswar.piece.PieceDeathEvent;
 import dev.tecte.chesswar.piece.PieceMoveEvent;
 import dev.tecte.chesswar.piece.PieceSpawnEvent;
-import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.PiecesSpawnEvent;
 import dev.tecte.chesswar.piece.PlayerComponent;
 import dev.tecte.chesswar.piece.Team;
-import io.lumine.mythic.api.MythicProvider;
-import io.lumine.mythic.api.mobs.MythicMob;
-import io.lumine.mythic.bukkit.BukkitAdapter;
-import io.lumine.mythic.core.mobs.ActiveMob;
-import io.lumine.mythic.core.mobs.MobExecutor;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,12 +40,16 @@ import java.util.UUID;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PieceView implements View {
     private final BoardContext board;
-    private final MobExecutor mobManager = (MobExecutor) MythicProvider.get().getMobManager();
+    private final PieceMobSpawner mobSpawner;
     private final Map<Integer, UUID> visualEntities = new HashMap<>();
     private final Set<UUID> spectatingPlayers = new HashSet<>();
 
-    public static PieceView create(final BoardContext board, final SimulationEventBus eventBus) {
-        var view = new PieceView(board);
+    public static PieceView create(
+            final BoardContext board,
+            final PieceMobSpawner mobSpawner,
+            final SimulationEventBus eventBus
+    ) {
+        var view = new PieceView(board, mobSpawner);
 
         eventBus.subscribe(PieceSpawnEvent.class, view::onPieceSpawn);
         eventBus.subscribe(PiecesSpawnEvent.class, view::onPiecesSpawn);
@@ -129,32 +127,6 @@ public final class PieceView implements View {
         }
     }
 
-    private void spawnVisual(final Entity piece, final World world) {
-        var pieceComponent = piece.component(PieceComponent.class);
-        var gridComponent = piece.component(GridComponent.class);
-        String mobId = resolveMobId(pieceComponent.team(), pieceComponent.type());
-
-        MythicMob mythicMob = mobManager.getMythicMob(mobId).orElse(null);
-        if (mythicMob == null) {
-            log.error("기물의 MythicMob 설정을 찾을 수 없습니다: mobId={}, gridPos={}", mobId, gridComponent.gridPos());
-            return;
-        }
-
-        Location loc = toTileLocation(gridComponent, pieceComponent.team(), world);
-        ActiveMob activeMob = mythicMob.spawn(BukkitAdapter.adapt(loc), 1);
-        if (activeMob == null) {
-            log.error("기물의 MythicMob 소환에 실패했습니다: mobId={}, gridPos={}", mobId, gridComponent.gridPos());
-            return;
-        }
-
-        org.bukkit.entity.Entity bukkitEntity = activeMob.getEntity().getBukkitEntity();
-        if (bukkitEntity instanceof LivingEntity livingEntity) {
-            applyPieceAttributes(livingEntity, piece);
-        }
-
-        visualEntities.put(piece.id(), bukkitEntity.getUniqueId());
-    }
-
     private void onPieceBind(final PieceBindEvent event) {
         World world = findWorld();
         if (world == null) {
@@ -171,12 +143,15 @@ public final class PieceView implements View {
 
         var pieceComponent = piece.component(PieceComponent.class);
         var gridComponent = piece.component(GridComponent.class);
-        Location loc = toTileLocation(gridComponent, pieceComponent.team(), world);
+        Location loc = toTileLoc(gridComponent, pieceComponent.team(), world);
 
         player.teleport(loc);
         applyPieceAttributes(player, piece);
+
         UUID oldVisualId = visualEntities.put(piece.id(), playerId);
-        despawnVisual(oldVisualId);
+        if (oldVisualId != null) {
+            despawnVisual(oldVisualId);
+        }
     }
 
     private void onPieceMove(final PieceMoveEvent event) {
@@ -239,6 +214,23 @@ public final class PieceView implements View {
         spectatingPlayers.clear();
     }
 
+    private void spawnVisual(final Entity piece, final World world) {
+        var pieceComponent = piece.component(PieceComponent.class);
+        var gridComponent = piece.component(GridComponent.class);
+        Location loc = toTileLoc(gridComponent, pieceComponent.team(), world);
+
+        org.bukkit.entity.Entity bukkitEntity = mobSpawner.spawn(pieceComponent.team(), pieceComponent.type(), loc);
+        if (bukkitEntity == null) {
+            return;
+        }
+
+        if (bukkitEntity instanceof LivingEntity livingEntity) {
+            applyPieceAttributes(livingEntity, piece);
+        }
+
+        visualEntities.put(piece.id(), bukkitEntity.getUniqueId());
+    }
+
     private void syncPieceLocation(final Entity piece, final World world) {
         UUID visualId = visualEntities.get(piece.id());
         if (visualId == null) {
@@ -282,21 +274,13 @@ public final class PieceView implements View {
     }
 
     private void despawnVisual(final UUID visualId) {
-        ActiveMob activeMob = mobManager.getActiveMob(visualId).orElse(null);
-        if (activeMob != null) {
-            activeMob.despawn();
-            return;
-        }
-
         org.bukkit.entity.Entity bukkitEntity = Bukkit.getEntity(visualId);
         if (bukkitEntity instanceof Player player) {
             resetPlayerAttributes(player);
             return;
         }
 
-        if (bukkitEntity != null) {
-            bukkitEntity.remove();
-        }
+        mobSpawner.despawn(visualId);
     }
 
     private void resetPlayerAttributes(final Player player) {
@@ -310,7 +294,7 @@ public final class PieceView implements View {
         player.setHealth(defaultMaxHp);
     }
 
-    private Location toTileLocation(final GridComponent gridComponent, final Team team, final World world) {
+    private Location toTileLoc(final GridComponent gridComponent, final Team team, final World world) {
         Location loc = board.toWorldPos(gridComponent.gridPos()).toLocation(world);
         loc.setYaw(resolveTeamYaw(team));
         return loc;
@@ -318,18 +302,6 @@ public final class PieceView implements View {
 
     private float resolveTeamYaw(final Team team) {
         return team == Team.WHITE ? board.yaw() : board.oppositeYaw();
-    }
-
-    private String resolveMobId(final Team team, final PieceType type) {
-        String teamPrefix = team == Team.WHITE ? "White" : "Black";
-        return switch (type) {
-            case PAWN -> teamPrefix + "Pawn";
-            case KNIGHT -> teamPrefix + "Knight";
-            case BISHOP -> teamPrefix + "Bishop";
-            case ROOK -> teamPrefix + "Rook";
-            case QUEEN -> teamPrefix + "Queen";
-            case KING -> teamPrefix + "King";
-        };
     }
 
     private World findWorld() {
