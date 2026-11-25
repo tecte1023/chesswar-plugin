@@ -24,6 +24,22 @@ public final class GameCommand extends ChessWarCommand {
     private final GameLifecycle gameLifecycle;
     private final TeamRegistry teamRegistry;
 
+    @Subcommand("select")
+    public void onSelect(final CommandSender sender) {
+        if (!board.isSetup()) {
+            Messages.reply(sender, Component.text("체스판 기준점이 설정되지 않았습니다.", NamedTextColor.RED));
+            return;
+        }
+
+        GameStartResult result = gameLifecycle.startSelection();
+        Component message = switch (result) {
+            case SUCCESS -> Component.text("기물 선택 단계를 시작했습니다.", NamedTextColor.GREEN);
+            case ALREADY_STARTED -> Component.text("이미 게임이 진행 중입니다.", NamedTextColor.RED);
+            case NO_PLAYERS -> Component.text("팀에 참가한 플레이어가 없습니다.", NamedTextColor.RED);
+        };
+        Messages.reply(sender, message);
+    }
+
     @Subcommand("start")
     public void onStart(final CommandSender sender) {
         if (!board.isSetup()) {

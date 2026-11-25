@@ -28,6 +28,7 @@ public final class GameLifecycle implements Tickable {
     public static final int OVERTIME_TICKS = 20 * 30;
     public static final int ENDING_TICKS = 20 * 5;
 
+    private final TeamRegistry teamRegistry;
     private final SimulationEventBus eventBus;
     private final Map<Team, List<Entity>> turnQueues = new EnumMap<>(Team.class);
     private final Map<Team, Integer> teamCursors = new EnumMap<>(Team.class);
@@ -41,8 +42,8 @@ public final class GameLifecycle implements Tickable {
     private int overtimeTicks;
     private int endingTicks;
 
-    public static GameLifecycle create(final SimulationEventBus eventBus) {
-        var lifecycle = new GameLifecycle(eventBus);
+    public static GameLifecycle create(final TeamRegistry teamRegistry, final SimulationEventBus eventBus) {
+        var lifecycle = new GameLifecycle(teamRegistry, eventBus);
         eventBus.subscribe(PieceDeathEvent.class, lifecycle::onPieceDeath);
         return lifecycle;
     }
@@ -71,6 +72,23 @@ public final class GameLifecycle implements Tickable {
             eventBus.publish(new TurnTimeoutEvent(currentPiece));
             advanceTurn();
         }
+    }
+
+    public GameStartResult startSelection() {
+        if (phase != GamePhase.WAITING) {
+            return GameStartResult.ALREADY_STARTED;
+        }
+
+        Set<UUID> whiteMembers = teamRegistry.membersOf(Team.WHITE);
+        Set<UUID> blackMembers = teamRegistry.membersOf(Team.BLACK);
+        if (whiteMembers.isEmpty() && blackMembers.isEmpty()) {
+            return GameStartResult.NO_PLAYERS;
+        }
+
+        phase = GamePhase.SELECTING;
+        eventBus.publish(new SelectionStartEvent(whiteMembers, blackMembers));
+
+        return GameStartResult.SUCCESS;
     }
 
     public GameStartResult start(final List<Entity> playerPieces) {
@@ -162,6 +180,10 @@ public final class GameLifecycle implements Tickable {
         return phase == GamePhase.WAITING;
     }
 
+    public boolean isSelecting() {
+        return phase == GamePhase.SELECTING;
+    }
+
     public boolean isBattle() {
         return phase == GamePhase.BATTLE;
     }
@@ -207,14 +229,6 @@ public final class GameLifecycle implements Tickable {
         eventBus.publish(new GameWinEvent(oppositeTeam(pieceComponent.team())));
     }
 
-    private void clearTurnState() {
-        turnQueues.clear();
-        teamCursors.clear();
-        participants.clear();
-        currentTeam = null;
-        currentPiece = null;
-    }
-
     private boolean consumeTeamTick(final Team team) {
         if (team == Team.WHITE) {
             if (whiteRemainingTicks > 0) {
@@ -233,8 +247,12 @@ public final class GameLifecycle implements Tickable {
         return false;
     }
 
-    private Team oppositeTeam(final Team team) {
-        return team == Team.WHITE ? Team.BLACK : Team.WHITE;
+    private void clearTurnState() {
+        turnQueues.clear();
+        teamCursors.clear();
+        participants.clear();
+        currentTeam = null;
+        currentPiece = null;
     }
 
     private Entity selectNextAlivePiece(final Team team) {
@@ -255,5 +273,9 @@ public final class GameLifecycle implements Tickable {
         }
 
         return null;
+    }
+
+    private Team oppositeTeam(final Team team) {
+        return team == Team.WHITE ? Team.BLACK : Team.WHITE;
     }
 }

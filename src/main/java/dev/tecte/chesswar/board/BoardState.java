@@ -24,14 +24,8 @@ public record BoardState(UUID worldId, Vector worldOrigin, Vector forward, Vecto
         return new BoardState(loc.getWorld().getUID(), worldOrigin, forward, right, yaw);
     }
 
-    public float oppositeYaw() {
-        return Location.normalizeYaw(yaw + 180.0f);
-    }
-
     public Vector toWorldPos(final GridPoint gridPos) {
-        Vector rightOffset = right.clone().multiply(gridPos.x() * TILE_SIZE);
-        Vector forwardOffset = forward.clone().multiply(gridPos.y() * TILE_SIZE);
-        return worldOrigin.clone().add(rightOffset).add(forwardOffset);
+        return toWorldPos(gridPos.x(), gridPos.y());
     }
 
     public GridPoint toGridPos(final Vector worldPos) {
@@ -45,7 +39,27 @@ public record BoardState(UUID worldId, Vector worldOrigin, Vector forward, Vecto
         return new GridPoint(gridX, gridY);
     }
 
+    BoardState shiftForward(final int blocks) {
+        Vector shiftedOrigin = worldOrigin.clone().add(forward.clone().multiply(blocks));
+        return new BoardState(worldId, shiftedOrigin, forward.clone(), right.clone(), yaw);
+    }
+
+    Vector toRowCenterWorldPos(final int gridY) {
+        double centerX = (BOARD_SIZE - 1) / 2.0;
+        return toWorldPos(centerX, gridY);
+    }
+
     public boolean isInBounds(final GridPoint gridPos) {
         return gridPos.x() >= 0 && gridPos.x() < BOARD_SIZE && gridPos.y() >= 0 && gridPos.y() < BOARD_SIZE;
+    }
+
+    public float oppositeYaw() {
+        return Location.normalizeYaw(yaw + 180.0f);
+    }
+
+    private Vector toWorldPos(final double gridX, final double gridY) {
+        Vector rightOffset = right.clone().multiply(gridX * TILE_SIZE);
+        Vector forwardOffset = forward.clone().multiply(gridY * TILE_SIZE);
+        return worldOrigin.clone().add(rightOffset).add(forwardOffset);
     }
 }

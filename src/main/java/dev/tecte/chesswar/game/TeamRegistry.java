@@ -43,6 +43,18 @@ public final class TeamRegistry {
         return Collections.unmodifiableSet(members(team));
     }
 
+    public Team teamOf(final UUID playerId) {
+        if (whiteMembers.contains(playerId)) {
+            return Team.WHITE;
+        }
+
+        if (blackMembers.contains(playerId)) {
+            return Team.BLACK;
+        }
+
+        return null;
+    }
+
     private Set<UUID> oppositeMembers(final Team team) {
         return team == Team.WHITE ? blackMembers : whiteMembers;
     }

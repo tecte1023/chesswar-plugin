@@ -24,6 +24,7 @@ public final class GameView implements View {
     public static GameView create(final GameLifecycle gameLifecycle, final SimulationEventBus eventBus) {
         var view = new GameView(gameLifecycle);
 
+        eventBus.subscribe(SelectionStartEvent.class, view::onSelectionStart);
         eventBus.subscribe(PieceDeathEvent.class, view::onPieceDeath);
         eventBus.subscribe(TurnStartEvent.class, view::onTurnStart);
         eventBus.subscribe(TurnTimeoutEvent.class, view::onTurnTimeout);
@@ -31,6 +32,11 @@ public final class GameView implements View {
         eventBus.subscribe(GameStopEvent.class, view::onGameStop);
 
         return view;
+    }
+
+    private void onSelectionStart(final SelectionStartEvent event) {
+        Component message = Component.text("기물 선택 단계가 시작되었습니다. 막사에서 원하는 기물을 우클릭해 선택하세요.", NamedTextColor.AQUA);
+        Messages.reply(Bukkit.getServer(), message);
     }
 
     private void onPieceDeath(final PieceDeathEvent event) {
@@ -42,10 +48,7 @@ public final class GameView implements View {
         Team team = piece.component(PieceComponent.class).team();
         UUID playerId = piece.component(PlayerComponent.class).playerId();
         String actorName = formatActorName(team, playerId);
-        Component message = Component.text(
-                actorName + "님이 사망하여 관전 모드로 전환됩니다.",
-                NamedTextColor.GRAY
-        );
+        Component message = Component.text(actorName + "님이 사망하여 관전 모드로 전환됩니다.", NamedTextColor.GRAY);
 
         Messages.reply(Bukkit.getServer(), message);
     }
@@ -68,10 +71,7 @@ public final class GameView implements View {
         UUID playerId = piece.component(PlayerComponent.class).playerId();
 
         String actorName = formatActorName(team, playerId);
-        Component message = Component.text(
-                actorName + "님의 제한 시간이 초과되어 턴이 넘어갑니다.",
-                NamedTextColor.RED
-        );
+        Component message = Component.text(actorName + "님의 제한 시간이 초과되어 턴이 넘어갑니다.", NamedTextColor.RED);
 
         Messages.reply(Bukkit.getServer(), message);
     }
@@ -91,14 +91,6 @@ public final class GameView implements View {
         Messages.reply(Bukkit.getServer(), Component.text("게임이 종료되고 필드가 초기화되었습니다.", NamedTextColor.YELLOW));
     }
 
-    private String formatActorName(final Team team, final UUID playerId) {
-        return "[" + formatTeamName(team) + "] " + resolvePlayerName(playerId);
-    }
-
-    private String formatTeamName(final Team team) {
-        return team == Team.WHITE ? "백" : "흑";
-    }
-
     private String formatTimerText(final int remainingTicks) {
         if (remainingTicks <= 0) {
             return Math.ceilDiv(GameLifecycle.OVERTIME_TICKS, 20) + "초 초읽기";
@@ -109,6 +101,14 @@ public final class GameView implements View {
         int seconds = totalSeconds % 60;
 
         return String.format("남은 시간: %02d:%02d", minutes, seconds);
+    }
+
+    private String formatActorName(final Team team, final UUID playerId) {
+        return "[" + formatTeamName(team) + "] " + resolvePlayerName(playerId);
+    }
+
+    private String formatTeamName(final Team team) {
+        return team == Team.WHITE ? "백" : "흑";
     }
 
     private String resolvePlayerName(final UUID playerId) {

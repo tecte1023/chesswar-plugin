@@ -7,6 +7,9 @@ import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.game.GameCommand;
 import dev.tecte.chesswar.game.GameLifecycle;
 import dev.tecte.chesswar.game.GameView;
+import dev.tecte.chesswar.game.SelectionLifecycle;
+import dev.tecte.chesswar.game.SelectionListener;
+import dev.tecte.chesswar.game.SelectionView;
 import dev.tecte.chesswar.game.TeamListener;
 import dev.tecte.chesswar.game.TeamRegistry;
 import dev.tecte.chesswar.piece.PieceLifecycle;
@@ -22,17 +25,20 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ChessWar extends JavaPlugin {
     private PieceView pieceView;
     private TurnBorderView turnBorderView;
+    private SelectionView selectionView;
 
     @Override
     public void onEnable() {
         var board = new BoardContext();
         var eventBus = new SimulationEventBus();
         var pieceLifecycle = PieceLifecycle.create(eventBus);
-        var gameLifecycle = GameLifecycle.create(eventBus);
         var teamRegistry = new TeamRegistry();
+        var gameLifecycle = GameLifecycle.create(teamRegistry, eventBus);
+        var selectionLifecycle = SelectionLifecycle.create(eventBus);
         var pieceMobSpawner = new PieceMobSpawner();
         pieceView = PieceView.create(board, pieceMobSpawner, eventBus);
         turnBorderView = TurnBorderView.create(board, eventBus);
+        selectionView = SelectionView.create(board, pieceMobSpawner, eventBus);
         GameView.create(gameLifecycle, eventBus);
 
         var commandManager = new PaperCommandManager(this);
@@ -44,6 +50,10 @@ public final class ChessWar extends JavaPlugin {
         pluginManager.registerEvents(new PieceListener(board, pieceLifecycle, gameLifecycle), this);
         pluginManager.registerEvents(new TeamListener(gameLifecycle, teamRegistry), this);
         pluginManager.registerEvents(
+                new SelectionListener(gameLifecycle, teamRegistry, selectionLifecycle, selectionView),
+                this
+        );
+        pluginManager.registerEvents(
                 new PlayerSessionListener(pieceLifecycle, gameLifecycle, pieceView, turnBorderView),
                 this
         );
@@ -53,6 +63,10 @@ public final class ChessWar extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (selectionView != null) {
+            selectionView.cleanup();
+        }
+
         if (turnBorderView != null) {
             turnBorderView.cleanup();
         }
@@ -62,3 +76,4 @@ public final class ChessWar extends JavaPlugin {
         }
     }
 }
+
