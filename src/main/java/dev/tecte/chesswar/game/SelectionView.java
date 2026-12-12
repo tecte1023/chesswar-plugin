@@ -37,6 +37,7 @@ public final class SelectionView implements View {
         var view = new SelectionView(board, mobSpawner);
 
         eventBus.subscribe(SelectionStartEvent.class, view::onSelectionStart);
+        eventBus.subscribe(SelectionCompleteEvent.class, view::onSelectionComplete);
         eventBus.subscribe(GameStopEvent.class, view::onGameStop);
 
         return view;
@@ -75,6 +76,10 @@ public final class SelectionView implements View {
     private void onSelectionStart(final SelectionStartEvent event) {
         setupTeamBarracks(Team.WHITE, event.whiteMembers());
         setupTeamBarracks(Team.BLACK, event.blackMembers());
+    }
+
+    private void onSelectionComplete(final SelectionCompleteEvent event) {
+        cleanup();
     }
 
     private void onGameStop(final GameStopEvent event) {

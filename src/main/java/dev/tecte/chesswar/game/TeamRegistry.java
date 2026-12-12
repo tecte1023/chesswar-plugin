@@ -43,6 +43,10 @@ public final class TeamRegistry {
         return Collections.unmodifiableSet(members(team));
     }
 
+    public int sizeOf(final Team team) {
+        return members(team).size();
+    }
+
     public Team teamOf(final UUID playerId) {
         if (whiteMembers.contains(playerId)) {
             return Team.WHITE;

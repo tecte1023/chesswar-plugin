@@ -24,11 +24,14 @@ import java.util.UUID;
 
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class GameLifecycle implements Tickable {
+    public static final int SELECTION_TICKS = 20 * 60 * 5;
+    public static final int SHORTENED_SELECTION_TICKS = 20 * 10;
     public static final int INITIAL_TEAM_TICKS = 20 * 60 * 10;
     public static final int OVERTIME_TICKS = 20 * 30;
     public static final int ENDING_TICKS = 20 * 5;
 
     private final TeamRegistry teamRegistry;
+    private final SelectionLifecycle selectionLifecycle;
     private final SimulationEventBus eventBus;
     private final Map<Team, List<Entity>> turnQueues = new EnumMap<>(Team.class);
     private final Map<Team, Integer> teamCursors = new EnumMap<>(Team.class);
@@ -37,40 +40,32 @@ public final class GameLifecycle implements Tickable {
     private Team currentTeam;
     @Getter
     private Entity currentPiece;
+    private int selectionTicks;
     private int whiteRemainingTicks;
     private int blackRemainingTicks;
     private int overtimeTicks;
     private int endingTicks;
 
-    public static GameLifecycle create(final TeamRegistry teamRegistry, final SimulationEventBus eventBus) {
-        var lifecycle = new GameLifecycle(teamRegistry, eventBus);
+    public static GameLifecycle create(
+            final TeamRegistry teamRegistry,
+            final SelectionLifecycle selectionLifecycle,
+            final SimulationEventBus eventBus
+    ) {
+        var lifecycle = new GameLifecycle(teamRegistry, selectionLifecycle, eventBus);
+
+        eventBus.subscribe(PieceSelectEvent.class, lifecycle::onPieceSelect);
         eventBus.subscribe(PieceDeathEvent.class, lifecycle::onPieceDeath);
+
         return lifecycle;
     }
 
     @Override
     public void tick() {
-        if (phase == GamePhase.ENDING) {
-            endingTicks--;
-            if (endingTicks <= 0) {
-                stop();
-            }
-
-            return;
-        }
-
-        if (phase != GamePhase.BATTLE) {
-            return;
-        }
-
-        if (consumeTeamTick(currentTeam)) {
-            return;
-        }
-
-        overtimeTicks--;
-        if (overtimeTicks <= 0) {
-            eventBus.publish(new TurnTimeoutEvent(currentPiece));
-            advanceTurn();
+        switch (phase) {
+            case WAITING -> {}
+            case SELECTING -> tickSelecting();
+            case BATTLE -> tickBattle();
+            case ENDING -> tickEnding();
         }
     }
 
@@ -85,6 +80,8 @@ public final class GameLifecycle implements Tickable {
             return GameStartResult.NO_PLAYERS;
         }
 
+        selectionLifecycle.reset();
+        selectionTicks = SELECTION_TICKS;
         phase = GamePhase.SELECTING;
         eventBus.publish(new SelectionStartEvent(whiteMembers, blackMembers));
 
@@ -145,6 +142,7 @@ public final class GameLifecycle implements Tickable {
         }
 
         clearTurnState();
+        selectionTicks = 0;
         whiteRemainingTicks = 0;
         blackRemainingTicks = 0;
         overtimeTicks = 0;
@@ -208,6 +206,21 @@ public final class GameLifecycle implements Tickable {
         return team == Team.WHITE ? whiteRemainingTicks : blackRemainingTicks;
     }
 
+    private void onPieceSelect(final PieceSelectEvent event) {
+        if (phase != GamePhase.SELECTING || selectionTicks <= SHORTENED_SELECTION_TICKS) {
+            return;
+        }
+
+        int whiteMemberCount = teamRegistry.sizeOf(Team.WHITE);
+        int blackMemberCount = teamRegistry.sizeOf(Team.BLACK);
+        if (!selectionLifecycle.isAllSelected(whiteMemberCount, blackMemberCount)) {
+            return;
+        }
+
+        selectionTicks = SHORTENED_SELECTION_TICKS;
+        eventBus.publish(new SelectionTimerShortenEvent());
+    }
+
     private void onPieceDeath(final PieceDeathEvent event) {
         if (phase != GamePhase.BATTLE) {
             return;
@@ -229,6 +242,35 @@ public final class GameLifecycle implements Tickable {
         eventBus.publish(new GameWinEvent(oppositeTeam(pieceComponent.team())));
     }
 
+    private void tickSelecting() {
+        selectionTicks--;
+        if (selectionTicks <= 0) {
+            completeSelection();
+        }
+    }
+
+    private void completeSelection() {
+        Set<UUID> whiteMembers = teamRegistry.membersOf(Team.WHITE);
+        Set<UUID> blackMembers = teamRegistry.membersOf(Team.BLACK);
+
+        selectionLifecycle.finalizeSelection(whiteMembers, blackMembers);
+        selectionTicks = 0;
+        phase = GamePhase.WAITING;
+        eventBus.publish(new SelectionCompleteEvent());
+    }
+
+    private void tickBattle() {
+        if (consumeTeamTick(currentTeam)) {
+            return;
+        }
+
+        overtimeTicks--;
+        if (overtimeTicks <= 0) {
+            eventBus.publish(new TurnTimeoutEvent(currentPiece));
+            advanceTurn();
+        }
+    }
+
     private boolean consumeTeamTick(final Team team) {
         if (team == Team.WHITE) {
             if (whiteRemainingTicks > 0) {
@@ -245,6 +287,13 @@ public final class GameLifecycle implements Tickable {
         }
 
         return false;
+    }
+
+    private void tickEnding() {
+        endingTicks--;
+        if (endingTicks <= 0) {
+            stop();
+        }
     }
 
     private void clearTurnState() {

@@ -6,6 +6,8 @@ import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.core.View;
 import dev.tecte.chesswar.piece.PieceComponent;
 import dev.tecte.chesswar.piece.PieceDeathEvent;
+import dev.tecte.chesswar.piece.PieceFormation;
+import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.PlayerComponent;
 import dev.tecte.chesswar.piece.Team;
 import lombok.AccessLevel;
@@ -20,11 +22,18 @@ import java.util.UUID;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class GameView implements View {
     private final GameLifecycle gameLifecycle;
+    private final SelectionLifecycle selectionLifecycle;
 
-    public static GameView create(final GameLifecycle gameLifecycle, final SimulationEventBus eventBus) {
-        var view = new GameView(gameLifecycle);
+    public static GameView create(
+            final GameLifecycle gameLifecycle,
+            final SelectionLifecycle selectionLifecycle,
+            final SimulationEventBus eventBus
+    ) {
+        var view = new GameView(gameLifecycle, selectionLifecycle);
 
         eventBus.subscribe(SelectionStartEvent.class, view::onSelectionStart);
+        eventBus.subscribe(SelectionTimerShortenEvent.class, view::onSelectionTimerShorten);
+        eventBus.subscribe(SelectionCompleteEvent.class, view::onSelectionComplete);
         eventBus.subscribe(PieceDeathEvent.class, view::onPieceDeath);
         eventBus.subscribe(TurnStartEvent.class, view::onTurnStart);
         eventBus.subscribe(TurnTimeoutEvent.class, view::onTurnTimeout);
@@ -35,8 +44,29 @@ public final class GameView implements View {
     }
 
     private void onSelectionStart(final SelectionStartEvent event) {
-        Component message = Component.text("기물 선택 단계가 시작되었습니다. 막사에서 원하는 기물을 우클릭해 선택하세요.", NamedTextColor.AQUA);
+        String durationText = formatDuration(GameLifecycle.SELECTION_TICKS);
+        Component message = Component.text(
+                "기물 선택 단계가 시작되었습니다. 막사에서 원하는 기물을 우클릭해 선택하세요. (제한 시간: " + durationText + ")",
+                NamedTextColor.AQUA
+        );
+
         Messages.reply(Bukkit.getServer(), message);
+    }
+
+    private void onSelectionTimerShorten(final SelectionTimerShortenEvent event) {
+        int shortenedSeconds = Math.ceilDiv(GameLifecycle.SHORTENED_SELECTION_TICKS, 20);
+        Component message = Component.text(
+                "모든 참가자가 기물을 선택하여 제한 시간이 " + shortenedSeconds + "초로 단축됩니다.",
+                NamedTextColor.YELLOW
+        );
+
+        Messages.reply(Bukkit.getServer(), message);
+    }
+
+    private void onSelectionComplete(final SelectionCompleteEvent event) {
+        Messages.reply(Bukkit.getServer(), Component.text("기물 선택이 최종 확정되었습니다.", NamedTextColor.GOLD));
+        broadcastTeamAssignments(Team.WHITE);
+        broadcastTeamAssignments(Team.BLACK);
     }
 
     private void onPieceDeath(final PieceDeathEvent event) {
@@ -91,20 +121,60 @@ public final class GameView implements View {
         Messages.reply(Bukkit.getServer(), Component.text("게임이 종료되고 필드가 초기화되었습니다.", NamedTextColor.YELLOW));
     }
 
+    private void broadcastTeamAssignments(final Team team) {
+        StringBuilder assignments = new StringBuilder();
+        for (int file = 0; file < PieceFormation.BACK_RANK_SIZE; file++) {
+            UUID playerId = selectionLifecycle.assignedPlayer(team, file);
+            if (playerId == null) {
+                continue;
+            }
+
+            if (!assignments.isEmpty()) {
+                assignments.append(", ");
+            }
+
+            String playerName = resolvePlayerName(playerId);
+            String pieceName = formatPieceName(PieceFormation.backRankAt(file));
+            assignments.append(playerName).append("(").append(pieceName).append(")");
+        }
+
+        if (assignments.isEmpty()) {
+            return;
+        }
+
+        String line = "[" + formatTeamName(team) + "] " + assignments;
+        Messages.reply(Bukkit.getServer(), Component.text(line, NamedTextColor.AQUA));
+    }
+
+    private String formatPieceName(final PieceType type) {
+        return switch (type) {
+            case PAWN -> "폰";
+            case KNIGHT -> "나이트";
+            case BISHOP -> "비숍";
+            case ROOK -> "룩";
+            case QUEEN -> "퀸";
+            case KING -> "킹";
+        };
+    }
+
     private String formatTimerText(final int remainingTicks) {
         if (remainingTicks <= 0) {
             return Math.ceilDiv(GameLifecycle.OVERTIME_TICKS, 20) + "초 초읽기";
         }
 
-        int totalSeconds = Math.ceilDiv(remainingTicks, 20);
-        int minutes = totalSeconds / 60;
-        int seconds = totalSeconds % 60;
-
-        return String.format("남은 시간: %02d:%02d", minutes, seconds);
+        return "남은 시간: " + formatDuration(remainingTicks);
     }
 
     private String formatActorName(final Team team, final UUID playerId) {
         return "[" + formatTeamName(team) + "] " + resolvePlayerName(playerId);
+    }
+
+    private String formatDuration(final int ticks) {
+        int totalSeconds = Math.ceilDiv(ticks, 20);
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+
+        return String.format("%02d:%02d", minutes, seconds);
     }
 
     private String formatTeamName(final Team team) {

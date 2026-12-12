@@ -33,13 +33,13 @@ public final class ChessWar extends JavaPlugin {
         var eventBus = new SimulationEventBus();
         var pieceLifecycle = PieceLifecycle.create(eventBus);
         var teamRegistry = new TeamRegistry();
-        var gameLifecycle = GameLifecycle.create(teamRegistry, eventBus);
         var selectionLifecycle = SelectionLifecycle.create(eventBus);
+        var gameLifecycle = GameLifecycle.create(teamRegistry, selectionLifecycle, eventBus);
         var pieceMobSpawner = new PieceMobSpawner();
         pieceView = PieceView.create(board, pieceMobSpawner, eventBus);
         turnBorderView = TurnBorderView.create(board, eventBus);
         selectionView = SelectionView.create(board, pieceMobSpawner, eventBus);
-        GameView.create(gameLifecycle, eventBus);
+        GameView.create(gameLifecycle, selectionLifecycle, eventBus);
 
         var commandManager = new PaperCommandManager(this);
         commandManager.registerCommand(new BoardCommand(board));
