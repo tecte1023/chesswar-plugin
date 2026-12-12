@@ -1,8 +1,12 @@
-package dev.tecte.chesswar.game;
+package dev.tecte.chesswar.game.bukkit;
 
 import dev.tecte.chesswar.core.Messages;
+import dev.tecte.chesswar.game.GameLifecycle;
+import dev.tecte.chesswar.game.SelectionLifecycle;
+import dev.tecte.chesswar.game.SelectionResult;
+import dev.tecte.chesswar.game.SelectionSlot;
+import dev.tecte.chesswar.game.TeamRegistry;
 import dev.tecte.chesswar.piece.PieceFormation;
-import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.Team;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
@@ -52,7 +56,7 @@ public final class SelectionListener implements Listener {
         SelectionResult result = selectionLifecycle.select(playerId, playerTeam, slot);
         Component message = switch (result) {
             case SUCCESS -> Component.text(
-                    formatPieceName(PieceFormation.backRankAt(slot.file())) + " 기물을 선택했습니다.",
+                    GameMessages.pieceName(PieceFormation.backRankAt(slot.file())) + " 기물을 선택했습니다.",
                     NamedTextColor.GREEN
             );
             case WRONG_TEAM -> Component.text("자신의 진영 기물만 선택할 수 있습니다.", NamedTextColor.RED);
@@ -84,16 +88,5 @@ public final class SelectionListener implements Listener {
         if (team != null) {
             selectionView.onPlayerJoin(player, team);
         }
-    }
-
-    private String formatPieceName(final PieceType type) {
-        return switch (type) {
-            case PAWN -> "폰";
-            case KNIGHT -> "나이트";
-            case BISHOP -> "비숍";
-            case ROOK -> "룩";
-            case QUEEN -> "퀸";
-            case KING -> "킹";
-        };
     }
 }

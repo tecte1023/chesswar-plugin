@@ -1,6 +1,9 @@
-package dev.tecte.chesswar.game;
+package dev.tecte.chesswar.game.bukkit;
 
 import dev.tecte.chesswar.core.Messages;
+import dev.tecte.chesswar.game.GameLifecycle;
+import dev.tecte.chesswar.game.TeamJoinResult;
+import dev.tecte.chesswar.game.TeamRegistry;
 import dev.tecte.chesswar.piece.Team;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
@@ -43,7 +46,7 @@ public final class TeamListener implements Listener {
 
         if (player.isSneaking() && (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK)) {
             if (!tryLeave(player, woolTeam)) {
-                String teamName = formatTeamName(woolTeam);
+                String teamName = GameMessages.teamName(woolTeam);
                 Messages.reply(player, Component.text(teamName + " 진영에 참가 중이 아닙니다.", NamedTextColor.RED));
             }
         }
@@ -66,10 +69,10 @@ public final class TeamListener implements Listener {
     private void handleJoin(final Player player, final Team team) {
         TeamJoinResult result = teamRegistry.join(player.getUniqueId(), team);
         if (result == TeamJoinResult.SUCCESS) {
-            String teamName = formatTeamName(team);
+            String teamName = GameMessages.teamName(team);
             Messages.reply(player, Component.text(teamName + " 진영에 참가했습니다.", NamedTextColor.GREEN));
         } else if (result == TeamJoinResult.TEAM_FULL) {
-            String teamName = formatTeamName(team);
+            String teamName = GameMessages.teamName(team);
             Messages.reply(player, Component.text(teamName + " 진영 인원이 가득 찼습니다.", NamedTextColor.RED));
         }
     }
@@ -79,7 +82,7 @@ public final class TeamListener implements Listener {
             return false;
         }
 
-        String teamName = formatTeamName(team);
+        String teamName = GameMessages.teamName(team);
         Messages.reply(player, Component.text(teamName + " 진영에서 탈퇴했습니다.", NamedTextColor.YELLOW));
 
         return true;
@@ -95,9 +98,5 @@ public final class TeamListener implements Listener {
         }
 
         return null;
-    }
-
-    private String formatTeamName(final Team team) {
-        return team == Team.WHITE ? "백" : "흑";
     }
 }

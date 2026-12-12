@@ -1,13 +1,21 @@
-package dev.tecte.chesswar.game;
+package dev.tecte.chesswar.game.bukkit;
 
 import dev.tecte.chesswar.core.Entity;
 import dev.tecte.chesswar.core.Messages;
 import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.core.View;
+import dev.tecte.chesswar.game.GameLifecycle;
+import dev.tecte.chesswar.game.GameStopEvent;
+import dev.tecte.chesswar.game.GameWinEvent;
+import dev.tecte.chesswar.game.SelectionCompleteEvent;
+import dev.tecte.chesswar.game.SelectionLifecycle;
+import dev.tecte.chesswar.game.SelectionStartEvent;
+import dev.tecte.chesswar.game.SelectionTimerShortenEvent;
+import dev.tecte.chesswar.game.TurnStartEvent;
+import dev.tecte.chesswar.game.TurnTimeoutEvent;
 import dev.tecte.chesswar.piece.PieceComponent;
 import dev.tecte.chesswar.piece.PieceDeathEvent;
 import dev.tecte.chesswar.piece.PieceFormation;
-import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.PlayerComponent;
 import dev.tecte.chesswar.piece.Team;
 import lombok.AccessLevel;
@@ -15,7 +23,6 @@ import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
 
 import java.util.UUID;
 
@@ -107,7 +114,7 @@ public final class GameView implements View {
     }
 
     private void onGameWin(final GameWinEvent event) {
-        String teamName = formatTeamName(event.winnerTeam());
+        String teamName = GameMessages.teamName(event.winnerTeam());
         int endingSeconds = Math.ceilDiv(GameLifecycle.ENDING_TICKS, 20);
         Component message = Component.text(
                 teamName + " 진영이 승리했습니다! " + endingSeconds + "초 후 필드가 초기화됩니다.",
@@ -133,8 +140,8 @@ public final class GameView implements View {
                 assignments.append(", ");
             }
 
-            String playerName = resolvePlayerName(playerId);
-            String pieceName = formatPieceName(PieceFormation.backRankAt(file));
+            String playerName = GameMessages.playerName(playerId);
+            String pieceName = GameMessages.pieceName(PieceFormation.backRankAt(file));
             assignments.append(playerName).append("(").append(pieceName).append(")");
         }
 
@@ -142,19 +149,8 @@ public final class GameView implements View {
             return;
         }
 
-        String line = "[" + formatTeamName(team) + "] " + assignments;
+        String line = "[" + GameMessages.teamName(team) + "] " + assignments;
         Messages.reply(Bukkit.getServer(), Component.text(line, NamedTextColor.AQUA));
-    }
-
-    private String formatPieceName(final PieceType type) {
-        return switch (type) {
-            case PAWN -> "폰";
-            case KNIGHT -> "나이트";
-            case BISHOP -> "비숍";
-            case ROOK -> "룩";
-            case QUEEN -> "퀸";
-            case KING -> "킹";
-        };
     }
 
     private String formatTimerText(final int remainingTicks) {
@@ -166,7 +162,7 @@ public final class GameView implements View {
     }
 
     private String formatActorName(final Team team, final UUID playerId) {
-        return "[" + formatTeamName(team) + "] " + resolvePlayerName(playerId);
+        return "[" + GameMessages.teamName(team) + "] " + GameMessages.playerName(playerId);
     }
 
     private String formatDuration(final int ticks) {
@@ -175,19 +171,5 @@ public final class GameView implements View {
         int seconds = totalSeconds % 60;
 
         return String.format("%02d:%02d", minutes, seconds);
-    }
-
-    private String formatTeamName(final Team team) {
-        return team == Team.WHITE ? "백" : "흑";
-    }
-
-    private String resolvePlayerName(final UUID playerId) {
-        Player onlinePlayer = Bukkit.getPlayer(playerId);
-        if (onlinePlayer != null) {
-            return onlinePlayer.getName();
-        }
-
-        String offlineName = Bukkit.getOfflinePlayer(playerId).getName();
-        return offlineName != null ? offlineName : "알 수 없음";
     }
 }

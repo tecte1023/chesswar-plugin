@@ -1,9 +1,13 @@
-package dev.tecte.chesswar.game;
+package dev.tecte.chesswar.game.bukkit;
 
 import dev.tecte.chesswar.board.Barracks;
 import dev.tecte.chesswar.board.BoardContext;
 import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.core.View;
+import dev.tecte.chesswar.game.GameStopEvent;
+import dev.tecte.chesswar.game.SelectionCompleteEvent;
+import dev.tecte.chesswar.game.SelectionSlot;
+import dev.tecte.chesswar.game.SelectionStartEvent;
 import dev.tecte.chesswar.piece.PieceFormation;
 import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.Team;
