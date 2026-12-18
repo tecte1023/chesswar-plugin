@@ -7,6 +7,10 @@ import dev.tecte.chesswar.core.View;
 import dev.tecte.chesswar.game.GameLifecycle;
 import dev.tecte.chesswar.game.GameStopEvent;
 import dev.tecte.chesswar.game.GameWinEvent;
+import dev.tecte.chesswar.game.OrderingCompleteEvent;
+import dev.tecte.chesswar.game.OrderingLifecycle;
+import dev.tecte.chesswar.game.OrderingStartEvent;
+import dev.tecte.chesswar.game.OrderingTimerShortenEvent;
 import dev.tecte.chesswar.game.SelectionCompleteEvent;
 import dev.tecte.chesswar.game.SelectionLifecycle;
 import dev.tecte.chesswar.game.SelectionStartEvent;
@@ -30,17 +34,22 @@ import java.util.UUID;
 public final class GameView implements View {
     private final GameLifecycle gameLifecycle;
     private final SelectionLifecycle selectionLifecycle;
+    private final OrderingLifecycle orderingLifecycle;
 
     public static GameView create(
             final GameLifecycle gameLifecycle,
             final SelectionLifecycle selectionLifecycle,
+            final OrderingLifecycle orderingLifecycle,
             final SimulationEventBus eventBus
     ) {
-        var view = new GameView(gameLifecycle, selectionLifecycle);
+        var view = new GameView(gameLifecycle, selectionLifecycle, orderingLifecycle);
 
         eventBus.subscribe(SelectionStartEvent.class, view::onSelectionStart);
         eventBus.subscribe(SelectionTimerShortenEvent.class, view::onSelectionTimerShorten);
         eventBus.subscribe(SelectionCompleteEvent.class, view::onSelectionComplete);
+        eventBus.subscribe(OrderingStartEvent.class, view::onOrderingStart);
+        eventBus.subscribe(OrderingTimerShortenEvent.class, view::onOrderingTimerShorten);
+        eventBus.subscribe(OrderingCompleteEvent.class, view::onOrderingComplete);
         eventBus.subscribe(PieceDeathEvent.class, view::onPieceDeath);
         eventBus.subscribe(TurnStartEvent.class, view::onTurnStart);
         eventBus.subscribe(TurnTimeoutEvent.class, view::onTurnTimeout);
@@ -74,6 +83,32 @@ public final class GameView implements View {
         Messages.reply(Bukkit.getServer(), Component.text("기물 선택이 최종 확정되었습니다.", NamedTextColor.GOLD));
         broadcastTeamAssignments(Team.WHITE);
         broadcastTeamAssignments(Team.BLACK);
+    }
+
+    private void onOrderingStart(final OrderingStartEvent event) {
+        String durationText = formatDuration(GameLifecycle.ORDERING_TICKS);
+        Component message = Component.text(
+                "순서 조율 단계가 시작되었습니다. 번호를 클릭해 턴 순서를 정하고 준비 완료를 눌러주세요. (제한 시간: " + durationText + ")",
+                NamedTextColor.AQUA
+        );
+
+        Messages.reply(Bukkit.getServer(), message);
+    }
+
+    private void onOrderingTimerShorten(final OrderingTimerShortenEvent event) {
+        int shortenedSeconds = Math.ceilDiv(GameLifecycle.SHORTENED_ORDERING_TICKS, 20);
+        Component message = Component.text(
+                "모든 참가자가 준비를 완료하여 제한 시간이 " + shortenedSeconds + "초로 단축됩니다.",
+                NamedTextColor.YELLOW
+        );
+
+        Messages.reply(Bukkit.getServer(), message);
+    }
+
+    private void onOrderingComplete(final OrderingCompleteEvent event) {
+        Messages.reply(Bukkit.getServer(), Component.text("턴 순서가 최종 확정되었습니다.", NamedTextColor.GOLD));
+        broadcastTeamOrders(Team.WHITE);
+        broadcastTeamOrders(Team.BLACK);
     }
 
     private void onPieceDeath(final PieceDeathEvent event) {
@@ -150,6 +185,28 @@ public final class GameView implements View {
         }
 
         String line = "[" + GameMessages.teamName(team) + "] " + assignments;
+        Messages.reply(Bukkit.getServer(), Component.text(line, NamedTextColor.AQUA));
+    }
+
+    private void broadcastTeamOrders(final Team team) {
+        int slotCount = orderingLifecycle.slotCount(team);
+        if (slotCount == 0) {
+            return;
+        }
+
+        StringBuilder orders = new StringBuilder();
+        for (int i = 0; i < slotCount; i++) {
+            if (i > 0) {
+                orders.append(" -> ");
+            }
+
+            UUID playerId = orderingLifecycle.playerAt(team, i);
+            String playerName = GameMessages.playerName(playerId);
+            String pieceName = GameMessages.pieceName(selectionLifecycle.assignedPiece(team, playerId));
+            orders.append(i + 1).append("번 ").append(playerName).append("(").append(pieceName).append(")");
+        }
+
+        String line = "[" + GameMessages.teamName(team) + "] " + orders;
         Messages.reply(Bukkit.getServer(), Component.text(line, NamedTextColor.AQUA));
     }
 

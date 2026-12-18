@@ -5,10 +5,13 @@ import dev.tecte.chesswar.board.BoardCommand;
 import dev.tecte.chesswar.board.BoardContext;
 import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.game.GameLifecycle;
+import dev.tecte.chesswar.game.OrderingLifecycle;
 import dev.tecte.chesswar.game.SelectionLifecycle;
 import dev.tecte.chesswar.game.TeamRegistry;
 import dev.tecte.chesswar.game.bukkit.GameCommand;
 import dev.tecte.chesswar.game.bukkit.GameView;
+import dev.tecte.chesswar.game.bukkit.OrderingListener;
+import dev.tecte.chesswar.game.bukkit.OrderingView;
 import dev.tecte.chesswar.game.bukkit.SelectionListener;
 import dev.tecte.chesswar.game.bukkit.SelectionView;
 import dev.tecte.chesswar.game.bukkit.TeamListener;
@@ -26,6 +29,7 @@ public final class ChessWar extends JavaPlugin {
     private PieceView pieceView;
     private TurnBorderView turnBorderView;
     private SelectionView selectionView;
+    private OrderingView orderingView;
 
     @Override
     public void onEnable() {
@@ -34,12 +38,14 @@ public final class ChessWar extends JavaPlugin {
         var pieceLifecycle = PieceLifecycle.create(eventBus);
         var teamRegistry = new TeamRegistry();
         var selectionLifecycle = SelectionLifecycle.create(eventBus);
-        var gameLifecycle = GameLifecycle.create(teamRegistry, selectionLifecycle, eventBus);
+        var orderingLifecycle = OrderingLifecycle.create(teamRegistry, eventBus);
+        var gameLifecycle = GameLifecycle.create(teamRegistry, selectionLifecycle, orderingLifecycle, eventBus);
         var pieceMobSpawner = new PieceMobSpawner();
         pieceView = PieceView.create(board, pieceMobSpawner, eventBus);
         turnBorderView = TurnBorderView.create(board, eventBus);
         selectionView = SelectionView.create(board, pieceMobSpawner, eventBus);
-        GameView.create(gameLifecycle, selectionLifecycle, eventBus);
+        orderingView = OrderingView.create(teamRegistry, selectionLifecycle, orderingLifecycle, eventBus);
+        GameView.create(gameLifecycle, selectionLifecycle, orderingLifecycle, eventBus);
 
         var commandManager = new PaperCommandManager(this);
         commandManager.registerCommand(new BoardCommand(board));
@@ -54,6 +60,10 @@ public final class ChessWar extends JavaPlugin {
                 this
         );
         pluginManager.registerEvents(
+                new OrderingListener(gameLifecycle, teamRegistry, orderingLifecycle, orderingView),
+                this
+        );
+        pluginManager.registerEvents(
                 new PlayerSessionListener(pieceLifecycle, gameLifecycle, pieceView, turnBorderView),
                 this
         );
@@ -63,6 +73,10 @@ public final class ChessWar extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (orderingView != null) {
+            orderingView.cleanup();
+        }
+
         if (selectionView != null) {
             selectionView.cleanup();
         }

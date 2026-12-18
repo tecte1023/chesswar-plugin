@@ -2,6 +2,7 @@ package dev.tecte.chesswar.game;
 
 import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.piece.PieceFormation;
+import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.Team;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +66,10 @@ public final class SelectionLifecycle {
 
     public UUID assignedPlayer(final Team team, final int file) {
         return slotsOf(team)[file];
+    }
+
+    public PieceType assignedPiece(final Team team, final UUID playerId) {
+        return PieceFormation.backRankAt(findSelectedFile(slotsOf(team), playerId));
     }
 
     boolean isAllSelected(final int whiteMemberCount, final int blackMemberCount) {

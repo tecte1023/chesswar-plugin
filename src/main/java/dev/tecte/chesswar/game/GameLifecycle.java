@@ -26,12 +26,15 @@ import java.util.UUID;
 public final class GameLifecycle implements Tickable {
     public static final int SELECTION_TICKS = 20 * 60 * 5;
     public static final int SHORTENED_SELECTION_TICKS = 20 * 10;
+    public static final int ORDERING_TICKS = 20 * 60 * 3;
+    public static final int SHORTENED_ORDERING_TICKS = 20 * 10;
     public static final int INITIAL_TEAM_TICKS = 20 * 60 * 10;
     public static final int OVERTIME_TICKS = 20 * 30;
     public static final int ENDING_TICKS = 20 * 5;
 
     private final TeamRegistry teamRegistry;
     private final SelectionLifecycle selectionLifecycle;
+    private final OrderingLifecycle orderingLifecycle;
     private final SimulationEventBus eventBus;
     private final Map<Team, List<Entity>> turnQueues = new EnumMap<>(Team.class);
     private final Map<Team, Integer> teamCursors = new EnumMap<>(Team.class);
@@ -41,6 +44,7 @@ public final class GameLifecycle implements Tickable {
     @Getter
     private Entity currentPiece;
     private int selectionTicks;
+    private int orderingTicks;
     private int whiteRemainingTicks;
     private int blackRemainingTicks;
     private int overtimeTicks;
@@ -49,11 +53,13 @@ public final class GameLifecycle implements Tickable {
     public static GameLifecycle create(
             final TeamRegistry teamRegistry,
             final SelectionLifecycle selectionLifecycle,
+            final OrderingLifecycle orderingLifecycle,
             final SimulationEventBus eventBus
     ) {
-        var lifecycle = new GameLifecycle(teamRegistry, selectionLifecycle, eventBus);
+        var lifecycle = new GameLifecycle(teamRegistry, selectionLifecycle, orderingLifecycle, eventBus);
 
         eventBus.subscribe(PieceSelectEvent.class, lifecycle::onPieceSelect);
+        eventBus.subscribe(OrderUpdateEvent.class, lifecycle::onOrderUpdate);
         eventBus.subscribe(PieceDeathEvent.class, lifecycle::onPieceDeath);
 
         return lifecycle;
@@ -64,6 +70,7 @@ public final class GameLifecycle implements Tickable {
         switch (phase) {
             case WAITING -> {}
             case SELECTING -> tickSelecting();
+            case ORDERING -> tickOrdering();
             case BATTLE -> tickBattle();
             case ENDING -> tickEnding();
         }
@@ -143,6 +150,7 @@ public final class GameLifecycle implements Tickable {
 
         clearTurnState();
         selectionTicks = 0;
+        orderingTicks = 0;
         whiteRemainingTicks = 0;
         blackRemainingTicks = 0;
         overtimeTicks = 0;
@@ -180,6 +188,10 @@ public final class GameLifecycle implements Tickable {
 
     public boolean isSelecting() {
         return phase == GamePhase.SELECTING;
+    }
+
+    public boolean isOrdering() {
+        return phase == GamePhase.ORDERING;
     }
 
     public boolean isBattle() {
@@ -221,6 +233,19 @@ public final class GameLifecycle implements Tickable {
         eventBus.publish(new SelectionTimerShortenEvent());
     }
 
+    private void onOrderUpdate(final OrderUpdateEvent event) {
+        if (phase != GamePhase.ORDERING || orderingTicks <= SHORTENED_ORDERING_TICKS) {
+            return;
+        }
+
+        if (!orderingLifecycle.isAllReady()) {
+            return;
+        }
+
+        orderingTicks = SHORTENED_ORDERING_TICKS;
+        eventBus.publish(new OrderingTimerShortenEvent());
+    }
+
     private void onPieceDeath(final PieceDeathEvent event) {
         if (phase != GamePhase.BATTLE) {
             return;
@@ -254,9 +279,24 @@ public final class GameLifecycle implements Tickable {
         Set<UUID> blackMembers = teamRegistry.membersOf(Team.BLACK);
 
         selectionLifecycle.finalizeSelection(whiteMembers, blackMembers);
-        selectionTicks = 0;
-        phase = GamePhase.WAITING;
+        orderingLifecycle.start();
+        orderingTicks = ORDERING_TICKS;
+        phase = GamePhase.ORDERING;
         eventBus.publish(new SelectionCompleteEvent());
+        eventBus.publish(new OrderingStartEvent());
+    }
+
+    private void tickOrdering() {
+        orderingTicks--;
+        if (orderingTicks <= 0) {
+            completeOrdering();
+        }
+    }
+
+    private void completeOrdering() {
+        orderingLifecycle.finalizeOrdering();
+        phase = GamePhase.WAITING;
+        eventBus.publish(new OrderingCompleteEvent());
     }
 
     private void tickBattle() {
