@@ -15,6 +15,7 @@ import dev.tecte.chesswar.game.SelectionCompleteEvent;
 import dev.tecte.chesswar.game.SelectionLifecycle;
 import dev.tecte.chesswar.game.SelectionStartEvent;
 import dev.tecte.chesswar.game.SelectionTimerShortenEvent;
+import dev.tecte.chesswar.game.TurnLifecycle;
 import dev.tecte.chesswar.game.TurnStartEvent;
 import dev.tecte.chesswar.game.TurnTimeoutEvent;
 import dev.tecte.chesswar.piece.PieceComponent;
@@ -32,17 +33,17 @@ import java.util.UUID;
 
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class GameView implements View {
-    private final GameLifecycle gameLifecycle;
     private final SelectionLifecycle selectionLifecycle;
     private final OrderingLifecycle orderingLifecycle;
+    private final TurnLifecycle turnLifecycle;
 
     public static GameView create(
-            final GameLifecycle gameLifecycle,
             final SelectionLifecycle selectionLifecycle,
             final OrderingLifecycle orderingLifecycle,
+            final TurnLifecycle turnLifecycle,
             final SimulationEventBus eventBus
     ) {
-        var view = new GameView(gameLifecycle, selectionLifecycle, orderingLifecycle);
+        var view = new GameView(selectionLifecycle, orderingLifecycle, turnLifecycle);
 
         eventBus.subscribe(SelectionStartEvent.class, view::onSelectionStart);
         eventBus.subscribe(SelectionTimerShortenEvent.class, view::onSelectionTimerShorten);
@@ -131,7 +132,7 @@ public final class GameView implements View {
         UUID playerId = piece.component(PlayerComponent.class).playerId();
 
         String actorName = formatActorName(team, playerId);
-        String timerText = formatTimerText(gameLifecycle.remainingTeamTicks(team));
+        String timerText = formatTimerText(turnLifecycle.remainingTeamTicks(team));
         Component message = Component.text(actorName + "님의 턴입니다. (" + timerText + ")", NamedTextColor.YELLOW);
 
         Messages.reply(Bukkit.getServer(), message);
@@ -212,7 +213,7 @@ public final class GameView implements View {
 
     private String formatTimerText(final int remainingTicks) {
         if (remainingTicks <= 0) {
-            return Math.ceilDiv(GameLifecycle.OVERTIME_TICKS, 20) + "초 초읽기";
+            return Math.ceilDiv(TurnLifecycle.OVERTIME_TICKS, 20) + "초 초읽기";
         }
 
         return "남은 시간: " + formatDuration(remainingTicks);

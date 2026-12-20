@@ -2,6 +2,7 @@ package dev.tecte.chesswar.piece.bukkit;
 
 import dev.tecte.chesswar.core.Entity;
 import dev.tecte.chesswar.game.GameLifecycle;
+import dev.tecte.chesswar.game.TurnLifecycle;
 import dev.tecte.chesswar.piece.PieceLifecycle;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.entity.Player;
@@ -13,9 +14,10 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import java.util.UUID;
 
 @RequiredArgsConstructor
-public final class PlayerSessionListener implements Listener {
+public final class PieceSessionListener implements Listener {
     private final PieceLifecycle pieceLifecycle;
     private final GameLifecycle gameLifecycle;
+    private final TurnLifecycle turnLifecycle;
     private final PieceView pieceView;
     private final TurnBorderView turnBorderView;
 
@@ -35,7 +37,7 @@ public final class PlayerSessionListener implements Listener {
         pieceView.onPlayerJoin(player, boundPiece);
 
         if (gameLifecycle.isBattle()) {
-            turnBorderView.onPlayerJoin(player, boundPiece, gameLifecycle.isTurnOwner(playerId));
+            turnBorderView.onPlayerJoin(player, boundPiece, turnLifecycle.isTurnOwner(playerId));
         }
     }
 }

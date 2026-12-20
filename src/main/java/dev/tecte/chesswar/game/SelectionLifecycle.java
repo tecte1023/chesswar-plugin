@@ -17,12 +17,13 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SelectionLifecycle {
+    private final TeamRegistry teamRegistry;
     private final SimulationEventBus eventBus;
     private final UUID[] whiteSlots = new UUID[PieceFormation.BACK_RANK_SIZE];
     private final UUID[] blackSlots = new UUID[PieceFormation.BACK_RANK_SIZE];
 
-    public static SelectionLifecycle create(final SimulationEventBus eventBus) {
-        var lifecycle = new SelectionLifecycle(eventBus);
+    public static SelectionLifecycle create(final TeamRegistry teamRegistry, final SimulationEventBus eventBus) {
+        var lifecycle = new SelectionLifecycle(teamRegistry, eventBus);
         eventBus.subscribe(GameStopEvent.class, lifecycle::onGameStop);
         return lifecycle;
     }
@@ -32,7 +33,8 @@ public final class SelectionLifecycle {
         Arrays.fill(blackSlots, null);
     }
 
-    public SelectionResult select(final UUID playerId, final Team playerTeam, final SelectionSlot slot) {
+    public SelectionResult select(final UUID playerId, final SelectionSlot slot) {
+        Team playerTeam = teamRegistry.teamOf(playerId);
         if (playerTeam != slot.team()) {
             return SelectionResult.WRONG_TEAM;
         }
@@ -59,9 +61,9 @@ public final class SelectionLifecycle {
         return SelectionResult.SUCCESS;
     }
 
-    void finalizeSelection(final Set<UUID> whiteMembers, final Set<UUID> blackMembers) {
-        finalizeTeam(whiteSlots, whiteMembers);
-        finalizeTeam(blackSlots, blackMembers);
+    void finalizeSelection() {
+        finalizeTeam(whiteSlots, teamRegistry.membersOf(Team.WHITE));
+        finalizeTeam(blackSlots, teamRegistry.membersOf(Team.BLACK));
     }
 
     public UUID assignedPlayer(final Team team, final int file) {
@@ -72,8 +74,9 @@ public final class SelectionLifecycle {
         return PieceFormation.backRankAt(findSelectedFile(slotsOf(team), playerId));
     }
 
-    boolean isAllSelected(final int whiteMemberCount, final int blackMemberCount) {
-        return countSelected(whiteSlots) == whiteMemberCount && countSelected(blackSlots) == blackMemberCount;
+    boolean isAllSelected() {
+        return countSelected(whiteSlots) == teamRegistry.sizeOf(Team.WHITE)
+                && countSelected(blackSlots) == teamRegistry.sizeOf(Team.BLACK);
     }
 
     private void onGameStop(final GameStopEvent event) {

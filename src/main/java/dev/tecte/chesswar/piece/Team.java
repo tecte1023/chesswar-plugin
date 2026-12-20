@@ -12,4 +12,8 @@ public enum Team {
     private final int backRank;
     private final int pawnRank;
     private final int forwardStep;
+
+    public Team opposite() {
+        return this == WHITE ? BLACK : WHITE;
+    }
 }

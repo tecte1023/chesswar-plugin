@@ -48,12 +48,11 @@ public final class SelectionListener implements Listener {
 
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
-        Team playerTeam = teamRegistry.teamOf(playerId);
-        if (playerTeam == null) {
+        if (teamRegistry.teamOf(playerId) == null) {
             return;
         }
 
-        SelectionResult result = selectionLifecycle.select(playerId, playerTeam, slot);
+        SelectionResult result = selectionLifecycle.select(playerId, slot);
         Component message = switch (result) {
             case SUCCESS -> Component.text(
                     GameMessages.pieceName(PieceFormation.backRankAt(slot.file())) + " 기물을 선택했습니다.",
@@ -63,6 +62,7 @@ public final class SelectionListener implements Listener {
             case ALREADY_SELECTED -> Component.text("이미 선택한 기물입니다.", NamedTextColor.GRAY);
             case ALREADY_TAKEN -> Component.text("이미 다른 팀원이 선택한 기물입니다.", NamedTextColor.RED);
         };
+
         Messages.reply(player, message);
     }
 

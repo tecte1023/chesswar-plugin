@@ -5,6 +5,7 @@ import dev.tecte.chesswar.board.GridPoint;
 import dev.tecte.chesswar.core.Entity;
 import dev.tecte.chesswar.core.Messages;
 import dev.tecte.chesswar.game.GameLifecycle;
+import dev.tecte.chesswar.game.TurnLifecycle;
 import dev.tecte.chesswar.piece.AttackResult;
 import dev.tecte.chesswar.piece.CombatComponent;
 import dev.tecte.chesswar.piece.MoveResult;
@@ -29,6 +30,7 @@ public final class PieceListener implements Listener {
     private final BoardContext board;
     private final PieceLifecycle pieceLifecycle;
     private final GameLifecycle gameLifecycle;
+    private final TurnLifecycle turnLifecycle;
 
     @EventHandler
     public void onInteract(final PlayerInteractEvent event) {
@@ -51,11 +53,11 @@ public final class PieceListener implements Listener {
         }
 
         UUID playerId = player.getUniqueId();
-        if (!gameLifecycle.isParticipant(playerId)) {
+        if (!turnLifecycle.isParticipant(playerId)) {
             return;
         }
 
-        if (!gameLifecycle.isTurnOwner(playerId)) {
+        if (!turnLifecycle.isTurnOwner(playerId)) {
             Messages.reply(player, Component.text("자신의 턴이 아닙니다.", NamedTextColor.RED));
             return;
         }
@@ -66,7 +68,7 @@ public final class PieceListener implements Listener {
             return;
         }
 
-        MoveResult result = pieceLifecycle.move(gameLifecycle.currentPiece(), targetGridPos);
+        MoveResult result = pieceLifecycle.move(turnLifecycle.currentPiece(), targetGridPos);
         Component message = switch (result) {
             case SUCCESS -> Component.text(
                     "(" + targetGridPos.x() + ", " + targetGridPos.y() + ") 칸으로 이동했습니다.",
@@ -76,10 +78,11 @@ public final class PieceListener implements Listener {
             case INVALID_PATTERN -> Component.text("해당 기물의 이동 범위가 아닙니다.", NamedTextColor.RED);
             case PATH_BLOCKED -> Component.text("이동 경로가 가로막혀 있습니다.", NamedTextColor.RED);
         };
+
         Messages.reply(player, message);
 
         if (result == MoveResult.SUCCESS) {
-            gameLifecycle.advanceTurn();
+            turnLifecycle.advanceTurn();
         }
     }
 
@@ -117,18 +120,18 @@ public final class PieceListener implements Listener {
         }
 
         UUID attackerId = attackerPlayer.getUniqueId();
-        if (!gameLifecycle.isParticipant(attackerId)) {
+        if (!turnLifecycle.isParticipant(attackerId)) {
             event.setCancelled(true);
             return;
         }
 
-        if (!gameLifecycle.isTurnOwner(attackerId)) {
+        if (!turnLifecycle.isTurnOwner(attackerId)) {
             event.setCancelled(true);
             Messages.reply(attackerPlayer, Component.text("자신의 턴이 아닙니다.", NamedTextColor.RED));
             return;
         }
 
-        AttackResult result = pieceLifecycle.attack(targetPiece, gameLifecycle.currentPiece());
+        AttackResult result = pieceLifecycle.attack(targetPiece, turnLifecycle.currentPiece());
         if (result instanceof AttackResult.Failure failure) {
             event.setCancelled(true);
             Component message = switch (failure) {
@@ -136,6 +139,7 @@ public final class PieceListener implements Listener {
                 case INVALID_PATTERN -> Component.text("해당 기물의 공격 범위가 아닙니다.", NamedTextColor.RED);
                 case PATH_BLOCKED -> Component.text("공격 경로가 가로막혀 있습니다.", NamedTextColor.RED);
             };
+
             Messages.reply(attackerPlayer, message);
             return;
         }
@@ -152,7 +156,7 @@ public final class PieceListener implements Listener {
             Messages.reply(attackerPlayer, Component.text("적 기물을 처치하고 칸을 점령했습니다.", NamedTextColor.GREEN));
 
             if (gameLifecycle.isBattle()) {
-                gameLifecycle.advanceTurn();
+                turnLifecycle.advanceTurn();
             }
 
             return;
@@ -161,7 +165,7 @@ public final class PieceListener implements Listener {
         event.setDamage(damage);
         String message = "적 기물을 타격했습니다. (남은 체력: " + targetCombat.hp() + ")";
         Messages.reply(attackerPlayer, Component.text(message, NamedTextColor.GREEN));
-        gameLifecycle.advanceTurn();
+        turnLifecycle.advanceTurn();
     }
 
     private Entity resolvePiece(final org.bukkit.entity.Entity entity) {

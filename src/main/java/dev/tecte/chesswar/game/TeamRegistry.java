@@ -23,7 +23,7 @@ public final class TeamRegistry {
             return TeamJoinResult.TEAM_FULL;
         }
 
-        oppositeMembers(team).remove(playerId);
+        members(team.opposite()).remove(playerId);
         targetMembers.add(playerId);
 
         return TeamJoinResult.SUCCESS;
@@ -57,10 +57,6 @@ public final class TeamRegistry {
         }
 
         return null;
-    }
-
-    private Set<UUID> oppositeMembers(final Team team) {
-        return team == Team.WHITE ? blackMembers : whiteMembers;
     }
 
     private Set<UUID> members(final Team team) {

@@ -8,6 +8,7 @@ import dev.tecte.chesswar.game.GameStopEvent;
 import dev.tecte.chesswar.game.SelectionCompleteEvent;
 import dev.tecte.chesswar.game.SelectionSlot;
 import dev.tecte.chesswar.game.SelectionStartEvent;
+import dev.tecte.chesswar.game.TeamRegistry;
 import dev.tecte.chesswar.piece.PieceFormation;
 import dev.tecte.chesswar.piece.PieceType;
 import dev.tecte.chesswar.piece.Team;
@@ -30,15 +31,17 @@ import java.util.UUID;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SelectionView implements View {
     private final BoardContext board;
+    private final TeamRegistry teamRegistry;
     private final PieceMobSpawner mobSpawner;
     private final Map<UUID, SelectionSlot> slotsByEntityId = new HashMap<>();
 
     public static SelectionView create(
             final BoardContext board,
+            final TeamRegistry teamRegistry,
             final PieceMobSpawner mobSpawner,
             final SimulationEventBus eventBus
     ) {
-        var view = new SelectionView(board, mobSpawner);
+        var view = new SelectionView(board, teamRegistry, mobSpawner);
 
         eventBus.subscribe(SelectionStartEvent.class, view::onSelectionStart);
         eventBus.subscribe(SelectionCompleteEvent.class, view::onSelectionComplete);
@@ -78,8 +81,8 @@ public final class SelectionView implements View {
     }
 
     private void onSelectionStart(final SelectionStartEvent event) {
-        setupTeamBarracks(Team.WHITE, event.whiteMembers());
-        setupTeamBarracks(Team.BLACK, event.blackMembers());
+        setupTeamBarracks(Team.WHITE);
+        setupTeamBarracks(Team.BLACK);
     }
 
     private void onSelectionComplete(final SelectionCompleteEvent event) {
@@ -90,7 +93,7 @@ public final class SelectionView implements View {
         cleanup();
     }
 
-    private void setupTeamBarracks(final Team team, final Set<UUID> members) {
+    private void setupTeamBarracks(final Team team) {
         Barracks barracks = board.barracksOf(team);
         World world = findWorld(barracks);
         if (world == null) {
@@ -98,7 +101,7 @@ public final class SelectionView implements View {
         }
 
         spawnTeamDisplays(team, barracks, world);
-        teleportMembers(members, barracks, world);
+        teleportMembers(teamRegistry.membersOf(team), barracks, world);
     }
 
     private void spawnTeamDisplays(final Team team, final Barracks barracks, final World world) {
