@@ -53,7 +53,7 @@ public final class PieceListener implements Listener {
         }
 
         UUID playerId = player.getUniqueId();
-        if (!turnLifecycle.isParticipant(playerId)) {
+        if (pieceLifecycle.pieceOf(playerId) == null) {
             return;
         }
 
@@ -120,7 +120,7 @@ public final class PieceListener implements Listener {
         }
 
         UUID attackerId = attackerPlayer.getUniqueId();
-        if (!turnLifecycle.isParticipant(attackerId)) {
+        if (pieceLifecycle.pieceOf(attackerId) == null) {
             event.setCancelled(true);
             return;
         }

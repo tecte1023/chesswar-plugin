@@ -3,26 +3,23 @@ package dev.tecte.chesswar.game;
 import dev.tecte.chesswar.core.Entity;
 import dev.tecte.chesswar.core.SimulationEventBus;
 import dev.tecte.chesswar.piece.CombatComponent;
-import dev.tecte.chesswar.piece.PieceDeathEvent;
 import dev.tecte.chesswar.piece.PlayerComponent;
 import dev.tecte.chesswar.piece.Team;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TurnLifecycle {
-    public static final int INITIAL_TEAM_TICKS = 20 * 60 * 10;
-    public static final int OVERTIME_TICKS = 20 * 30;
+    public static final int BASE_TURN_TICKS = 20 * 30;
+    public static final int TURN_INCREMENT_TICKS = 20 * 10;
+    public static final int MAX_TURN_TICKS = 20 * 60;
     private static final Entity[] EMPTY_QUEUE = new Entity[0];
 
     private final SimulationEventBus eventBus;
-    private final Set<UUID> participants = new HashSet<>();
     private Entity[] whiteQueue = EMPTY_QUEUE;
     private Entity[] blackQueue = EMPTY_QUEUE;
     private Team currentTeam;
@@ -32,27 +29,21 @@ public final class TurnLifecycle {
     private int blackCursor;
     private int whiteRemainingTicks;
     private int blackRemainingTicks;
-    private int overtimeTicks;
 
     public static TurnLifecycle create(final SimulationEventBus eventBus) {
         var lifecycle = new TurnLifecycle(eventBus);
-
-        eventBus.subscribe(PieceDeathEvent.class, lifecycle::onPieceDeath);
         eventBus.subscribe(GameStopEvent.class, lifecycle::onGameStop);
-
         return lifecycle;
     }
 
     void tick() {
-        if (consumeTeamTick(currentTeam)) {
+        int remainingTicks = currentTeam == Team.WHITE ? --whiteRemainingTicks : --blackRemainingTicks;
+        if (remainingTicks > 0) {
             return;
         }
 
-        overtimeTicks--;
-        if (overtimeTicks <= 0) {
-            eventBus.publish(new TurnTimeoutEvent(currentPiece));
-            advanceTurn();
-        }
+        eventBus.publish(new TurnTimeoutEvent(currentPiece));
+        switchTurn(0);
     }
 
     void start(final List<Entity> whitePieces, final List<Entity> blackPieces) {
@@ -60,15 +51,10 @@ public final class TurnLifecycle {
         blackQueue = blackPieces.toArray(EMPTY_QUEUE);
         whiteCursor = 0;
         blackCursor = 0;
-        participants.clear();
-        registerParticipants(whiteQueue);
-        registerParticipants(blackQueue);
 
-        whiteRemainingTicks = INITIAL_TEAM_TICKS;
-        blackRemainingTicks = INITIAL_TEAM_TICKS;
-        overtimeTicks = OVERTIME_TICKS;
-        currentTeam = whiteQueue.length == 0 ? Team.BLACK : Team.WHITE;
-        currentPiece = selectNextAlivePiece(currentTeam);
+        whiteRemainingTicks = BASE_TURN_TICKS;
+        blackRemainingTicks = BASE_TURN_TICKS;
+        selectNextTurn(Team.WHITE);
     }
 
     void reset() {
@@ -76,106 +62,88 @@ public final class TurnLifecycle {
         blackQueue = EMPTY_QUEUE;
         whiteCursor = 0;
         blackCursor = 0;
-        participants.clear();
         whiteRemainingTicks = 0;
         blackRemainingTicks = 0;
-        overtimeTicks = 0;
         currentTeam = null;
         currentPiece = null;
     }
 
     public void advanceTurn() {
-        if (currentPiece == null) {
-            return;
-        }
-
-        Team nextTeam = currentTeam.opposite();
-        Entity nextPiece = selectNextAlivePiece(nextTeam);
-        if (nextPiece == null) {
-            nextTeam = currentTeam;
-            nextPiece = selectNextAlivePiece(nextTeam);
-        }
-
-        currentTeam = nextTeam;
-        currentPiece = nextPiece;
-        overtimeTicks = OVERTIME_TICKS;
-        eventBus.publish(new TurnStartEvent(nextPiece));
-    }
-
-    public boolean isParticipant(final UUID playerId) {
-        return participants.contains(playerId);
+        switchTurn(TURN_INCREMENT_TICKS);
     }
 
     public boolean isTurnOwner(final UUID playerId) {
-        return currentPiece != null
-                && currentPiece.component(PlayerComponent.class).playerId().equals(playerId);
+        return currentPiece.component(PlayerComponent.class).playerId().equals(playerId);
     }
 
     public int remainingTeamTicks(final Team team) {
         return team == Team.WHITE ? whiteRemainingTicks : blackRemainingTicks;
     }
 
-    private void onPieceDeath(final PieceDeathEvent event) {
-        Entity piece = event.piece();
-        if (piece.hasComponent(PlayerComponent.class)) {
-            participants.remove(piece.component(PlayerComponent.class).playerId());
-        }
-    }
-
     private void onGameStop(final GameStopEvent event) {
         reset();
     }
 
-    private boolean consumeTeamTick(final Team team) {
-        if (team == Team.WHITE) {
-            if (whiteRemainingTicks > 0) {
-                whiteRemainingTicks--;
-                return true;
-            }
+    private void switchTurn(final int bonusTicks) {
+        replenishTeamTicks(currentTeam, bonusTicks);
+        selectNextTurn(currentTeam.opposite());
+        eventBus.publish(new TurnStartEvent(currentPiece));
+    }
 
+    private void replenishTeamTicks(final Team team, final int bonusTicks) {
+        int updatedTicks = Math.clamp(
+                remainingTeamTicks(team) + bonusTicks,
+                BASE_TURN_TICKS,
+                MAX_TURN_TICKS
+        );
+
+        if (team == Team.WHITE) {
+            whiteRemainingTicks = updatedTicks;
+        } else {
+            blackRemainingTicks = updatedTicks;
+        }
+    }
+
+    private void selectNextTurn(final Team preferredTeam) {
+        if (trySelectTurn(preferredTeam)) {
+            return;
+        }
+
+        if (trySelectTurn(preferredTeam.opposite())) {
+            return;
+        }
+
+        whiteCursor = 0;
+        blackCursor = 0;
+
+        if (!trySelectTurn(Team.WHITE)) {
+            trySelectTurn(Team.BLACK);
+        }
+    }
+
+    private boolean trySelectTurn(final Team team) {
+        Entity[] queue = team == Team.WHITE ? whiteQueue : blackQueue;
+        int startIndex = team == Team.WHITE ? whiteCursor : blackCursor;
+        int nextIndex = findNextAliveIndex(queue, startIndex);
+        if (nextIndex < 0) {
             return false;
         }
 
-        if (blackRemainingTicks > 0) {
-            blackRemainingTicks--;
-            return true;
-        }
+        currentTeam = team;
+        currentPiece = queue[nextIndex];
+        updateCursor(team, nextIndex + 1);
 
-        return false;
+        return true;
     }
 
-    private void registerParticipants(final Entity[] queue) {
-        for (Entity piece : queue) {
-            participants.add(piece.component(PlayerComponent.class).playerId());
-        }
-    }
-
-    private Entity selectNextAlivePiece(final Team team) {
-        Entity[] queue = queueOf(team);
-        int size = queue.length;
-        if (size == 0) {
-            return null;
-        }
-
-        int startIndex = cursorOf(team);
-        for (int i = 0; i < size; i++) {
-            int index = (startIndex + i) % size;
-            Entity candidate = queue[index];
-            if (!candidate.component(CombatComponent.class).isDead()) {
-                updateCursor(team, (index + 1) % size);
-                return candidate;
+    private int findNextAliveIndex(final Entity[] queue, final int startIndex) {
+        for (int i = startIndex; i < queue.length; i++) {
+            if (!queue[i].component(CombatComponent.class).isDead()) {
+                return i;
             }
         }
 
-        return null;
-    }
-
-    private Entity[] queueOf(final Team team) {
-        return team == Team.WHITE ? whiteQueue : blackQueue;
-    }
-
-    private int cursorOf(final Team team) {
-        return team == Team.WHITE ? whiteCursor : blackCursor;
+        return -1;
     }
 
     private void updateCursor(final Team team, final int nextCursor) {

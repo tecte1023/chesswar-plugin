@@ -132,8 +132,11 @@ public final class GameView implements View {
         UUID playerId = piece.component(PlayerComponent.class).playerId();
 
         String actorName = formatActorName(team, playerId);
-        String timerText = formatTimerText(turnLifecycle.remainingTeamTicks(team));
-        Component message = Component.text(actorName + "님의 턴입니다. (" + timerText + ")", NamedTextColor.YELLOW);
+        String durationText = formatDuration(turnLifecycle.remainingTeamTicks(team));
+        Component message = Component.text(
+                actorName + "님의 턴입니다. (제한 시간: " + durationText + ")",
+                NamedTextColor.YELLOW
+        );
 
         Messages.reply(Bukkit.getServer(), message);
     }
@@ -209,14 +212,6 @@ public final class GameView implements View {
 
         String line = "[" + GameMessages.teamName(team) + "] " + orders;
         Messages.reply(Bukkit.getServer(), Component.text(line, NamedTextColor.AQUA));
-    }
-
-    private String formatTimerText(final int remainingTicks) {
-        if (remainingTicks <= 0) {
-            return Math.ceilDiv(TurnLifecycle.OVERTIME_TICKS, 20) + "초 초읽기";
-        }
-
-        return "남은 시간: " + formatDuration(remainingTicks);
     }
 
     private String formatActorName(final Team team, final UUID playerId) {
